@@ -1,0 +1,165 @@
+openapi: 3.0.3
+info:
+  title: SHAKHES Diagnostic API
+  version: 0.1.0
+  description: Arabic-first vehicle diagnostics API. Initial profile: Toyota Avalon 2015 2GR-FE.
+servers:
+  - url: https://api.example.com/v1
+paths:
+  /vehicle-configurations:
+    get:
+      summary: Search supported vehicle configurations
+      parameters:
+        - in: query
+          name: make
+          schema: { type: string, example: Toyota }
+        - in: query
+          name: model
+          schema: { type: string, example: Avalon }
+        - in: query
+          name: year
+          schema: { type: integer, example: 2015 }
+      responses:
+        '200':
+          description: Matching configurations
+  /vehicles:
+    post:
+      summary: Register a user's vehicle
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [configurationId]
+              properties:
+                configurationId: { type: string, format: uuid }
+                vin: { type: string, minLength: 11, maxLength: 17 }
+                odometerKm: { type: integer, minimum: 0 }
+                nickname: { type: string }
+      responses:
+        '201': { description: Vehicle created }
+  /diagnostic-sessions:
+    post:
+      summary: Start a diagnostic session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userVehicleId]
+              properties:
+                userVehicleId: { type: string, format: uuid }
+                userDescription: { type: string }
+                engineRunning: { type: boolean }
+                engineTemperatureC: { type: number }
+      responses:
+        '201': { description: Session created }
+  /diagnostic-sessions/{sessionId}/dtcs:
+    post:
+      summary: Add DTC codes and status to a session
+      parameters:
+        - in: path
+          name: sessionId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [codes]
+              properties:
+                codes:
+                  type: array
+                  items:
+                    type: object
+                    required: [code, status]
+                    properties:
+                      code: { type: string, pattern: '^[PBCU][0-9A-F]{4}$', example: P0335 }
+                      status: { type: string, enum: [active, pending, history, permanent, unknown] }
+                      freezeFrame: { type: object, additionalProperties: true }
+      responses:
+        '202': { description: Codes accepted for analysis }
+  /diagnostic-sessions/{sessionId}/observations:
+    post:
+      summary: Add symptom, live data, image/audio reference or measurement
+      parameters:
+        - in: path
+          name: sessionId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [observationType, value]
+              properties:
+                observationType:
+                  type: string
+                  enum: [symptom, live_data, audio, image, measurement, user_answer]
+                observationKey: { type: string }
+                value: { type: object, additionalProperties: true }
+      responses:
+        '201': { description: Observation saved }
+  /diagnostic-sessions/{sessionId}/analyze:
+    post:
+      summary: Run evidence-based diagnostic analysis
+      parameters:
+        - in: path
+          name: sessionId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '202':
+          description: Analysis queued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reportId: { type: string, format: uuid }
+                  status: { type: string, enum: [queued, needs_more_data] }
+  /diagnostic-reports/{reportId}:
+    get:
+      summary: Retrieve diagnostic report
+      parameters:
+        - in: path
+          name: reportId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Diagnostic report
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  overallStatus:
+                    type: string
+                    enum: [insufficient_data, possible_faults, confirmed_fault, urgent_inspection]
+                  summaryAr: { type: string }
+                  safetyMessageAr: { type: string, nullable: true }
+                  candidates:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        titleAr: { type: string }
+                        confidenceBand: { type: string, enum: [low, medium, high] }
+                        evidence: { type: array, items: { type: string } }
+                        recommendedTests: { type: array, items: { type: string } }
+                        confirmationRequired: { type: boolean }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+security:
+  - bearerAuth: []
